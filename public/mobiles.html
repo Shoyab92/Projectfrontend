@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Store</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 0; }
+        .container { max-width: 900px; margin: 40px auto; background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        h1 { text-align: center; }
+        .mobiles { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+        .mobile { position: relative; cursor: pointer; }
+        .mobile:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.12); }
+        .mobile img { width: 120px; height: 180px; object-fit: contain; margin-bottom: 12px; }
+        .mobile h2 { font-size: 1.1em; margin: 0 0 8px; }
+        .mobile p { margin: 0 0 8px; color: #555; }
+        .mobile .price { color: #2196f3; font-weight: bold; font-size: 1.1em; }
+        .buy-btn { background: #2196f3; color: #fff; border: none; padding: 8px 18px; border-radius: 4px; cursor: pointer; transition: background 0.2s; }
+        .buy-btn:hover { background: #1769aa; }
+        #msg { margin: 20px 0; padding: 10px; background: #e1f5fe; color: #01579b; border-left: 4px solid #01579b; display:none; }
+        .desc-popup {
+            display: none;
+            position: absolute;
+            left: 0; right: 0; top: 100%;
+            background: #fff; border: 1px solid #2196f3; border-radius: 6px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.13);
+            padding: 16px; margin-top: 8px; z-index: 10;
+            color: #222;
+        }
+        .mobile.show-desc .desc-popup { display: block; }
+        .stars { color: #ffb400; font-size: 1.2em; margin-bottom: 8px; }
+        .rate-btn { background: #ffd600; color: #333; border: none; border-radius: 4px; padding: 4px 10px; margin-left: 8px; cursor: pointer; font-size: 0.95em; }
+        .rate-btn.selected { background: #ffb400; color: #fff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Available Mobiles</h1>
+        <a href="/cart.html" style="float:right;margin-bottom:10px;">🛒 View Cart</a>
+        <div id="msg" style="display:none;"></div>
+        <div class="mobiles" id="mobiles-list">
+            <!-- Mobiles will be loaded here -->
+        </div>
+    </div>
+    <script>
+        fetch('/api/mobiles')
+            .then(res => res.json())
+            .then(mobiles => {
+                const list = document.getElementById('mobiles-list');
+                list.innerHTML = mobiles.map((m, idx) => {
+                    // Use edited price if available
+                    const localPrice = localStorage.getItem('price_' + m.id);
+                    if (localPrice) m.price = localPrice;
+                    return `
+                    <div class="mobile" onclick="showDesc(event, ${idx})">
+                        <img src="${m.image}" alt="${m.name}">
+                        <h2>${m.name}</h2>
+                        <p>${m.desc}</p>
+                        <div class="price" id="price-${m.id}">₹${m.price}</div>
+                        <button class="buy-btn" onclick="event.stopPropagation(); addToCart(${m.id})">Add to Cart</button>
+                        <button class="buy-btn" style="background:#ff9800;margin-left:8px;" onclick="event.stopPropagation(); editPrice(${m.id})">Edit</button>
+                        <div class="desc-popup" id="desc-popup-${idx}">
+                            <strong>Description:</strong> ${m.desc}<br><br>
+                            <div class="stars" id="stars-${m.id}"></div>
+                            <div>
+                                Rate this phone:
+                                <span id="rate-btns-${m.id}"></span>
+                            </div>
+                        </div>
+                    </div>
+                    `;
+                }).join('');
+                mobiles.forEach(m => renderStars(m.id));
+            });
+
+        function addToCart(id) {
+            let cart = JSON.parse(localStorage.getItem('cart') || '[]');
+            if (!cart.includes(id)) cart.push(id);
+            localStorage.setItem('cart', JSON.stringify(cart));
+            showPopup('Product added to cart!');
+        }
+        function showPopup(message) {
+            const msgDiv = document.getElementById('msg');
+            msgDiv.innerText = message;
+            msgDiv.style.display = 'block';
+            msgDiv.style.background = '#4caf50';
+            msgDiv.style.color = '#fff';
+            msgDiv.style.borderLeft = '4px solid #388e3c';
+            setTimeout(() => {
+                msgDiv.style.display = 'none';
+            }, 1500);
+        }
+
+        // Show/hide description popup
+        function showDesc(e, idx) {
+            document.querySelectorAll('.mobile').forEach((el, i) => {
+                if (i === idx) el.classList.toggle('show-desc');
+                else el.classList.remove('show-desc');
+            });
+        }
+        // Ratings logic
+        function renderStars(id) {
+            const rating = Number(localStorage.getItem('rating_' + id) || 0);
+            const starsDiv = document.getElementById('stars-' + id);
+            let stars = '';
+            for (let i = 1; i <= 5; i++) {
+                stars += i <= rating ? '★' : '☆';
+            }
+            starsDiv.innerHTML = 'Rating: ' + stars;
+            // Render rate buttons
+            const btns = Array.from({length:5}, (_,i) => `<button class='rate-btn${i+1===rating?' selected':''}' onclick='event.stopPropagation(); ratePhone(${id},${i+1})'>${i+1}</button>`).join('');
+            document.getElementById('rate-btns-' + id).innerHTML = btns;
+        }
+        function ratePhone(id, val) {
+            localStorage.setItem('rating_' + id, val);
+            renderStars(id);
+        }
+        function editPrice(id) {
+            const newPrice = prompt('Enter new price:');
+            if (newPrice && !isNaN(newPrice) && Number(newPrice) > 0) {
+                // Save new price in localStorage
+                localStorage.setItem('price_' + id, newPrice);
+                document.getElementById('price-' + id).innerText = '₹' + newPrice;
+            } else if (newPrice) {
+                alert('Please enter a valid price.');
+            }
+        }
+    </script>
+</body>
+</html>
